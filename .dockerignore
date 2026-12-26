@@ -1,0 +1,11 @@
+
+.git
+.gitignore
+.vscode
+.idea
+target
+.env
+.env.*
+*.log
+startup-error.txt
+README.md

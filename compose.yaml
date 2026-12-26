@@ -1,0 +1,35 @@
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: tomato-live-postgres
+    environment:
+      POSTGRES_DB: tomatolive
+      POSTGRES_USER: tomato_user
+      POSTGRES_PASSWORD: tomato_local_dev_2026
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tomato_user -d tomatolive"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: tomato-live-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres_data:
+  redis_data:
