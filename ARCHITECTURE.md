@@ -26,7 +26,7 @@ flowchart TD
 
     DB[(PostgreSQL)]
     Redis[(Redis)]
-    
+
     Customer --> API
     Restaurant --> API
     Rider --> API
@@ -145,7 +145,38 @@ The current implementation uses deterministic, rule-based responses rather than 
 | Redis hosting | Upstash | Managed Redis |
 | Frontend hosting | Vercel | Web application |
 
-## 5. Important Design Decisions
+## 5. Data Model
+
+The primary relational data model is implemented in PostgreSQL through Flyway migrations.
+
+| Entity | Purpose | Key relationships |
+|---|---|---|
+| `app_users` | User accounts, roles, and authentication data | Parent of restaurants and riders; referenced by orders |
+| `restaurants` | Restaurant profile and location | Owned by an application user |
+| `riders` | Rider availability, capacity, and load | Linked to an application user |
+| `orders` | Order details, lifecycle, payment state, and delivery information | References customer, restaurant, and optional assigned rider |
+| `order_status_history` | Records order status transitions | References an order and the user making the change |
+| `idempotency_keys` | Tracks idempotent order requests | References user and optional order |
+| `payments` | Payment amount, currency, and status | References an order |
+| `webhook_events` | Stores webhook events for deduplication and processing | Uses provider event ID as its primary key |
+| `dispatch_offers` | Rider offers, expiry, and response status | References an order and a rider |
+| `outbox_events` | Stores pending asynchronous dispatch events | Identifies the related aggregate and event |
+
+### Important Data Integrity Rules
+
+- User email addresses are unique.
+- Restaurant owners and rider accounts have unique user relationships.
+- Order totals and payment amounts must be positive.
+- Order and rider coordinates are constrained to valid latitude and longitude ranges.
+- Rider active and reserved loads cannot exceed configured capacity.
+- An order cannot have multiple pending dispatch offers.
+- A rider cannot receive duplicate offers for the same order.
+- Idempotency keys are unique per user.
+- Webhook event IDs prevent duplicate event records.
+
+Redis separately stores geospatial rider-location information used by location and dispatch workflows.
+
+## 6. Important Design Decisions
 
 ### Asynchronous processing
 
@@ -167,7 +198,7 @@ Webhook signatures are verified before processing payment events.
 
 SSE provides a server-to-client event stream without requiring continuous client polling.
 
-## 6. Deployment Architecture
+## 7. Deployment Architecture
 
 ```text
 Browser
@@ -184,7 +215,7 @@ Neon PostgreSQL    Upstash Redis
 
 Production services use environment variables for connection settings and secrets.
 
-## 7. Known Limitations
+## 8. Known Limitations
 
 - Production rider offer generation and acceptance are not yet verified end-to-end.
 - Continuous production rider-location streaming is not yet verified.
