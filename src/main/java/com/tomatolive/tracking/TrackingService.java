@@ -2,6 +2,8 @@
 package com.tomatolive.tracking;
 
 import com.tomatolive.order.Order;
+import com.tomatolive.rider.Rider;
+import com.tomatolive.rider.RiderRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -14,28 +16,55 @@ import java.util.concurrent.CopyOnWriteArrayList;
 @Service
 public class TrackingService {
 
+    private static final long LOCATION_MAX_AGE_SECONDS = 60;
+
+    private final RiderRepository riderRepository;
+
     private final ConcurrentHashMap<UUID, CopyOnWriteArrayList<SseEmitter>>
             orderSubscribers = new ConcurrentHashMap<>();
 
     private final ConcurrentHashMap<UUID, CopyOnWriteArrayList<SseEmitter>>
             riderSubscribers = new ConcurrentHashMap<>();
 
+    public TrackingService(RiderRepository riderRepository) {
+        this.riderRepository = riderRepository;
+    }
+
     public SseEmitter subscribe(Order order) {
 
         SseEmitter emitter = new SseEmitter(30 * 60 * 1000L);
 
         UUID orderId = order.getId();
+        UUID riderId = order.getAssignedRiderId();
 
         orderSubscribers.computeIfAbsent(
                 orderId,
                 key -> new CopyOnWriteArrayList<>()
         ).add(emitter);
 
-        UUID riderId = order.getAssignedRiderId();
-
         if (riderId != null) {
-            attachRider(orderId, riderId);
             addRiderSubscriber(riderId, emitter);
+
+            riderRepository.findById(riderId).ifPresent(rider -> {
+                Instant lastLocationAt = rider.getLastLocationAt();
+
+                if (rider.getLatitude() != null
+                        && rider.getLongitude() != null
+                        && lastLocationAt != null
+                        && lastLocationAt.isAfter(
+                            Instant.now().minusSeconds(
+                                LOCATION_MAX_AGE_SECONDS
+                            )
+                        )) {
+
+                    send(emitter, "rider-location", new LocationUpdate(
+                            riderId,
+                            rider.getLatitude(),
+                            rider.getLongitude(),
+                            lastLocationAt
+                    ));
+                }
+            });
         }
 
         emitter.onCompletion(() -> remove(orderId, emitter));

@@ -76,6 +76,9 @@ public class Order {
     public Double getDeliveryLatitude() { return deliveryLatitude; }
     public Double getDeliveryLongitude() { return deliveryLongitude; }
     public Instant getCreatedAt() { return createdAt; }
+    public Instant getEstimatedDeliveryAt() { return estimatedDeliveryAt; }
+
+
 
     public void setCustomerId(UUID customerId) { this.customerId = customerId; }
     public void setRestaurantId(UUID restaurantId) { this.restaurantId = restaurantId; }

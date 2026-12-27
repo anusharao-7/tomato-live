@@ -3,6 +3,7 @@ package com.tomatolive.order;
 
 import com.tomatolive.outbox.OutboxEvent;
 import com.tomatolive.outbox.OutboxEventRepository;
+import com.tomatolive.restaurant.Restaurant;
 import com.tomatolive.restaurant.RestaurantRepository;
 import com.tomatolive.rider.Rider;
 import com.tomatolive.rider.RiderRepository;
@@ -90,10 +91,15 @@ public class OrderService {
             );
         }
 
-        if (!restaurantRepository.existsById(request.restaurantId())) {
+        Restaurant restaurant = restaurantRepository.findById(request.restaurantId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "Restaurant not found"
+                ));
+
+        if (!restaurant.isActive()) {
             throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Restaurant not found"
+                    HttpStatus.CONFLICT,
+                    "Restaurant is currently inactive"
             );
         }
 
@@ -211,7 +217,6 @@ public class OrderService {
         }
 
         String role = actor.getRole();
-
         boolean authorized = false;
 
         if ("ADMIN".equals(role)) {
@@ -220,10 +225,8 @@ public class OrderService {
 
         if ("RESTAURANT".equals(role)
                 && Set.of("ACCEPTED", "READY", "CANCELLED").contains(nextStatus)) {
-
             authorized = restaurantRepository.existsByIdAndOwnerUserId(
-                    order.getRestaurantId(),
-                    actorId
+                    order.getRestaurantId(), actorId
             );
         }
 
@@ -239,9 +242,7 @@ public class OrderService {
             authorized = rider.getId().equals(order.getAssignedRiderId());
         }
 
-        if ("CUSTOMER".equals(role)
-                && "CANCELLED".equals(nextStatus)) {
-
+        if ("CUSTOMER".equals(role) && "CANCELLED".equals(nextStatus)) {
             authorized = order.getCustomerId().equals(actorId);
         }
 
@@ -272,41 +273,37 @@ public class OrderService {
             );
         }
 
-        // order.setStatus(nextStatus);
-        // Order savedOrder = orderRepository.save(order);
+        if ("DELIVERED".equals(nextStatus)) {
 
-        // Release rider capacity when the order is delivered.
-if ("DELIVERED".equals(nextStatus)) {
+            if (order.getAssignedRiderId() == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Cannot deliver an order without an assigned rider"
+                );
+            }
 
-    if (order.getAssignedRiderId() == null) {
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Cannot deliver an order without an assigned rider"
-        );
-    }
+            Rider assignedRider = riderRepository
+                    .findByIdForUpdate(order.getAssignedRiderId())
+                    .orElseThrow(() -> new ResponseStatusException(
+                            HttpStatus.NOT_FOUND,
+                            "Assigned rider not found"
+                    ));
 
-    Rider assignedRider = riderRepository
-            .findByIdForUpdate(order.getAssignedRiderId())
-            .orElseThrow(() -> new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Assigned rider not found"
-            ));
+            int currentLoad = assignedRider.getActiveLoad();
 
-    int currentLoad = assignedRider.getActiveLoad();
+            if (currentLoad <= 0) {
+                throw new ResponseStatusException(
+                        HttpStatus.CONFLICT,
+                        "Rider active load is already zero"
+                );
+            }
 
-    if (currentLoad <= 0) {
-        throw new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "Rider active load is already zero"
-        );
-    }
+            assignedRider.setActiveLoad(currentLoad - 1);
+            riderRepository.save(assignedRider);
+        }
 
-    assignedRider.setActiveLoad(currentLoad - 1);
-    riderRepository.save(assignedRider);
-}
-
-order.setStatus(nextStatus);
-Order savedOrder = orderRepository.save(order);
+        order.setStatus(nextStatus);
+        Order savedOrder = orderRepository.save(order);
 
         OrderStatusHistory history = new OrderStatusHistory();
         history.setOrderId(orderId);
@@ -318,11 +315,9 @@ Order savedOrder = orderRepository.save(order);
 
         if ("READY".equals(nextStatus)) {
             OutboxEvent event = new OutboxEvent();
-
             event.setAggregateType("ORDER");
             event.setAggregateId(orderId);
             event.setEventType("ORDER_READY");
-
             event.setPayload(Map.of(
                     "order_id", orderId.toString(),
                     "event_type", "ORDER_READY"
@@ -338,9 +333,7 @@ Order savedOrder = orderRepository.save(order);
 
     @Transactional(readOnly = true)
     public OrderResponse getOrder(UUID orderId, UUID customerId) {
-        Order order = orderRepository.findByIdAndCustomerId(
-                        orderId, customerId
-                )
+        Order order = orderRepository.findByIdAndCustomerId(orderId, customerId)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "Order not found"
                 ));
