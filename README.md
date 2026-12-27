@@ -159,3 +159,34 @@ The Render free instance may sleep when inactive, so the first request after ina
 ## Project Status
 
 This is a working prototype built for an AI-powered food-order dispatch and tracking challenge. The verification status above distinguishes tested functionality from features that still need end-to-end validation.
+
+
+## Test Login and Evaluation
+
+### Customer login
+- Register a customer using `POST /api/auth/register`.
+- Authenticate using `POST /api/auth/login`.
+- Use the returned JWT as a Bearer token for protected customer endpoints.
+
+### Evaluation actors
+- Evaluation actor creation is available through `POST /api/eval/actors`.
+- Set `APP_EVAL_ENABLED=true` on the deployment when evaluation access is required.
+- The endpoint returns rider, restaurant, and customer IDs and tokens for testing.
+- Use the returned tokens with the corresponding role-specific endpoints.
+
+No production passwords or JWT tokens are committed to this repository.
+
+## AI Usage Log
+
+AI tools, including ChatGPT, were used as development assistance during this project.
+
+Areas where AI assistance was used:
+- Architecture planning and technical design discussions.
+- Spring Boot implementation guidance and code generation.
+- Debugging build errors, API issues, and deployment configuration.
+- Generating API testing commands and troubleshooting responses.
+- Documentation preparation and code explanation.
+
+The developer configured the project, executed commands, deployed the services, tested application flows, and reviewed implementation results.
+
+Known incomplete features and unverified production behavior are explicitly documented rather than presented as completed.
