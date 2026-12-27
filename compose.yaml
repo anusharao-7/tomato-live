@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: tomatolive
       POSTGRES_USER: tomato_user
-      POSTGRES_PASSWORD: tomato_local_dev_2026
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your .env file}
     ports:
       - "5433:5432"
     volumes:
